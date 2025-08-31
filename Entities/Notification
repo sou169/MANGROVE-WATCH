@@ -1,0 +1,51 @@
+{
+  "name": "Notification",
+  "type": "object",
+  "properties": {
+    "recipient_email": {
+      "type": "string",
+      "description": "Email of the notification recipient"
+    },
+    "message": {
+      "type": "string",
+      "description": "Notification message content"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "incident_nearby",
+        "report_verified",
+        "achievement",
+        "alert"
+      ],
+      "description": "Type of notification"
+    },
+    "report_id": {
+      "type": "string",
+      "description": "Related report ID if applicable"
+    },
+    "latitude": {
+      "type": "number",
+      "description": "Location latitude for proximity notifications"
+    },
+    "longitude": {
+      "type": "number",
+      "description": "Location longitude for proximity notifications"
+    },
+    "is_read": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether notification has been read"
+    },
+    "sms_sent": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether SMS has been sent"
+    }
+  },
+  "required": [
+    "recipient_email",
+    "message",
+    "type"
+  ]
+}

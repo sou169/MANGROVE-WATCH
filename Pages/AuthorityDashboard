@@ -1,0 +1,368 @@
+import React, { useState, useEffect } from "react";
+import { Report } from "@/entities/Report";
+import { User } from "@/entities/User";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { MoreHorizontal, Shield, Users, Activity, CheckCircle, Clock, X, Eye, UserCheck } from "lucide-react";
+import { format } from "date-fns";
+import { motion } from "framer-motion";
+import { createNotification } from "../components/NotificationSystem";
+
+const statusColors = {
+    pending: "bg-yellow-100 text-yellow-800 border-yellow-300",
+    verified: "bg-green-100 text-green-800 border-green-300", 
+    investigating: "bg-blue-100 text-blue-800 border-blue-300",
+    resolved: "bg-gray-100 text-gray-800 border-gray-300",
+    denied: "bg-red-100 text-red-800 border-red-300"
+};
+
+const severityColors = {
+    low: "bg-blue-100 text-blue-800",
+    medium: "bg-yellow-100 text-yellow-800",
+    high: "bg-orange-100 text-orange-800",
+    critical: "bg-red-100 text-red-800"
+};
+
+export default function AuthorityDashboard() {
+    const [reports, setReports] = useState([]);
+    const [stats, setStats] = useState({ total: 0, pending: 0, users: 0 });
+    const [isLoading, setIsLoading] = useState(true);
+    const [user, setUser] = useState(null);
+    const [showLogin, setShowLogin] = useState(false);
+    const [credentials, setCredentials] = useState({ email: "", password: "" });
+    const [selectedReport, setSelectedReport] = useState(null);
+
+    // Admin credentials - in real app, this would be more secure
+    const adminCredentials = {
+        email: "admin@mangrovewatch.com",
+        password: "mangrove2024"
+    };
+
+    useEffect(() => {
+        const checkAuth = async () => {
+            try {
+                const currentUser = await User.me();
+                setUser(currentUser);
+                if (currentUser.role === 'admin') {
+                    loadData();
+                } else {
+                    setShowLogin(true);
+                }
+            } catch (error) {
+                setShowLogin(true);
+                setIsLoading(false);
+            }
+        };
+        checkAuth();
+    }, []);
+
+    const handleAdminLogin = () => {
+        if (credentials.email === adminCredentials.email && credentials.password === adminCredentials.password) {
+            setShowLogin(false);
+            loadData();
+        } else {
+            alert("Invalid admin credentials");
+        }
+    };
+
+    const loadData = async () => {
+        setIsLoading(true);
+        try {
+            const reportsData = await Report.list("-created_date");
+            const usersData = await User.list();
+            setReports(reportsData);
+            setStats({
+                total: reportsData.length,
+                pending: reportsData.filter(r => r.status === 'pending').length,
+                users: usersData.length
+            });
+        } catch (error) {
+            console.error("Error loading dashboard data:", error);
+        }
+        setIsLoading(false);
+    };
+
+    const awardPointsToUser = async (report, points) => {
+        try {
+            const reportUsers = await User.filter({ email: report.created_by });
+            if (reportUsers.length > 0) {
+                const reportUser = reportUsers[0];
+                const newPoints = (reportUser.points || 0) + points;
+                const newVerifiedReports = (reportUser.verified_reports || 0) + 1;
+                
+                // Calculate new badge level
+                let newBadgeLevel = reportUser.badge_level || 'bronze';
+                if (newPoints >= 2500) newBadgeLevel = 'guardian';
+                else if (newPoints >= 1000) newBadgeLevel = 'platinum';
+                else if (newPoints >= 500) newBadgeLevel = 'gold';
+                else if (newPoints >= 100) newBadgeLevel = 'silver';
+                
+                await User.update(reportUser.id, {
+                    points: newPoints,
+                    verified_reports: newVerifiedReports,
+                    badge_level: newBadgeLevel
+                });
+
+                // Send achievement notification
+                await createNotification(
+                    report.created_by,
+                    `Congratulations! Your report has been verified. You earned ${points} points!`,
+                    'report_verified',
+                    { report_id: report.id }
+                );
+
+                // Check for badge upgrade
+                if (newBadgeLevel !== reportUser.badge_level) {
+                    await createNotification(
+                        report.created_by,
+                        `🎉 Badge Upgrade! You've achieved ${newBadgeLevel.toUpperCase()} level with ${newPoints} points!`,
+                        'achievement'
+                    );
+                }
+            }
+        } catch (error) {
+            console.error("Error awarding points:", error);
+        }
+    };
+
+    const handleStatusChange = async (report, newStatus) => {
+        try {
+            const updatedReport = { ...report, status: newStatus };
+            if (newStatus === 'verified' && !report.verified_by) {
+                updatedReport.verified_by = user?.email || 'admin@mangrovewatch.com';
+            }
+            await Report.update(report.id, updatedReport);
+            
+            // Award points for verified reports
+            if (newStatus === 'verified' && report.status !== 'verified') {
+                await awardPointsToUser(report, 10);
+            }
+            
+            loadData();
+        } catch (error) {
+            console.error("Failed to update report status:", error);
+        }
+    };
+
+    if (showLogin) {
+        return (
+            <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-red-50 to-orange-50">
+                <Card className="w-96 shadow-2xl">
+                    <CardHeader className="bg-gradient-to-r from-red-600 to-orange-600 text-white">
+                        <CardTitle className="flex items-center gap-2">
+                            <Shield className="w-6 h-6" />
+                            Authority Access
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-6 space-y-4">
+                        <div>
+                            <Label>Admin Email</Label>
+                            <Input 
+                                type="email"
+                                value={credentials.email}
+                                onChange={(e) => setCredentials({...credentials, email: e.target.value})}
+                                placeholder="admin@mangrovewatch.com"
+                            />
+                        </div>
+                        <div>
+                            <Label>Admin Password</Label>
+                            <Input 
+                                type="password"
+                                value={credentials.password}
+                                onChange={(e) => setCredentials({...credentials, password: e.target.value})}
+                                placeholder="Enter admin password"
+                            />
+                        </div>
+                        <Button 
+                            onClick={handleAdminLogin}
+                            className="w-full bg-red-600 hover:bg-red-700"
+                        >
+                            <UserCheck className="w-4 h-4 mr-2" />
+                            Access Dashboard
+                        </Button>
+                        <p className="text-xs text-gray-500 text-center">
+                            Demo: admin@mangrovewatch.com / mangrove2024
+                        </p>
+                    </CardContent>
+                </Card>
+            </div>
+        );
+    }
+    
+    return (
+        <div className="min-h-screen bg-gray-50 p-4 md:p-8">
+            <div className="max-w-7xl mx-auto space-y-8">
+                <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}>
+                    <h1 className="text-3xl font-bold text-gray-900 mb-2 flex items-center gap-3">
+                        <Shield className="w-8 h-8 text-red-600" />
+                        Authority Dashboard
+                    </h1>
+                    <p className="text-gray-500">Monitor and manage all community reports.</p>
+                </motion.div>
+
+                <div className="grid md:grid-cols-3 gap-6">
+                    <Card className="shadow-lg border-red-200 border-t-4">
+                        <CardHeader className="flex flex-row items-center justify-between pb-2">
+                            <CardTitle>Pending Reports</CardTitle>
+                            <Clock className="w-5 h-5 text-red-500" />
+                        </CardHeader>
+                        <CardContent>
+                            <div className="text-4xl font-bold text-red-600">{stats.pending}</div>
+                            <p className="text-xs text-gray-500">Awaiting verification</p>
+                        </CardContent>
+                    </Card>
+                    <Card className="shadow-lg border-green-200 border-t-4">
+                        <CardHeader className="flex flex-row items-center justify-between pb-2">
+                            <CardTitle>Total Reports</CardTitle>
+                            <Activity className="w-5 h-5 text-green-500" />
+                        </CardHeader>
+                        <CardContent>
+                            <div className="text-4xl font-bold text-green-600">{stats.total}</div>
+                            <p className="text-xs text-gray-500">Submitted to date</p>
+                        </CardContent>
+                    </Card>
+                    <Card className="shadow-lg border-blue-200 border-t-4">
+                        <CardHeader className="flex flex-row items-center justify-between pb-2">
+                            <CardTitle>Active Users</CardTitle>
+                            <Users className="w-5 h-5 text-blue-500" />
+                        </CardHeader>
+                        <CardContent>
+                            <div className="text-4xl font-bold text-blue-600">{stats.users}</div>
+                            <p className="text-xs text-gray-500">Community contributors</p>
+                        </CardContent>
+                    </Card>
+                </div>
+                
+                <Card className="shadow-xl">
+                    <CardHeader>
+                        <CardTitle>Incoming Reports</CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Date</TableHead>
+                                    <TableHead>Reporter</TableHead>
+                                    <TableHead>Incident Type</TableHead>
+                                    <TableHead>Severity</TableHead>
+                                    <TableHead>AI Score</TableHead>
+                                    <TableHead>Status</TableHead>
+                                    <TableHead>Actions</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {isLoading ? (
+                                    <TableRow><TableCell colSpan={7} className="text-center h-48">Loading reports...</TableCell></TableRow>
+                                ) : (
+                                    reports.map(report => (
+                                        <TableRow key={report.id}>
+                                            <TableCell>
+                                                {format(new Date(report.created_date), "MMM d, yyyy")}
+                                            </TableCell>
+                                            <TableCell>{report.created_by}</TableCell>
+                                            <TableCell className="capitalize">
+                                                {report.incident_type.replace(/_/g, ' ')}
+                                            </TableCell>
+                                            <TableCell>
+                                                <Badge className={severityColors[report.severity]}>
+                                                    {report.severity.toUpperCase()}
+                                                </Badge>
+                                            </TableCell>
+                                            <TableCell>
+                                                {report.ai_verification?.credibility_score ? (
+                                                    <Badge variant="outline">
+                                                        {report.ai_verification.credibility_score}/100
+                                                    </Badge>
+                                                ) : (
+                                                    <span className="text-gray-400">N/A</span>
+                                                )}
+                                            </TableCell>
+                                            <TableCell>
+                                                <Badge className={statusColors[report.status]} variant="outline">
+                                                    {report.status.toUpperCase()}
+                                                </Badge>
+                                            </TableCell>
+                                            <TableCell>
+                                                <div className="flex gap-2">
+                                                    <Dialog>
+                                                        <DialogTrigger asChild>
+                                                            <Button variant="outline" size="sm" onClick={() => setSelectedReport(report)}>
+                                                                <Eye className="w-4 h-4" />
+                                                            </Button>
+                                                        </DialogTrigger>
+                                                        <DialogContent className="max-w-2xl">
+                                                            <DialogHeader>
+                                                                <DialogTitle>Report Details</DialogTitle>
+                                                            </DialogHeader>
+                                                            {selectedReport && (
+                                                                <div className="space-y-4">
+                                                                    <img 
+                                                                        src={selectedReport.photo_url} 
+                                                                        alt="Incident evidence" 
+                                                                        className="w-full h-64 object-cover rounded-lg"
+                                                                    />
+                                                                    <div className="grid grid-cols-2 gap-4 text-sm">
+                                                                        <div><strong>Type:</strong> {selectedReport.incident_type.replace(/_/g, ' ')}</div>
+                                                                        <div><strong>Severity:</strong> {selectedReport.severity}</div>
+                                                                        <div><strong>Location:</strong> {selectedReport.location_name}</div>
+                                                                        <div><strong>GPS:</strong> {selectedReport.latitude?.toFixed(4)}, {selectedReport.longitude?.toFixed(4)}</div>
+                                                                    </div>
+                                                                    <div>
+                                                                        <strong>Description:</strong>
+                                                                        <p className="mt-1">{selectedReport.description}</p>
+                                                                    </div>
+                                                                    {selectedReport.ai_verification && (
+                                                                        <div className="bg-blue-50 p-4 rounded-lg">
+                                                                            <strong>AI Verification:</strong>
+                                                                            <p className="text-sm mt-1">{selectedReport.ai_verification.verification_notes}</p>
+                                                                            <p className="text-sm">Recommended: {selectedReport.ai_verification.recommended_action}</p>
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                        </DialogContent>
+                                                    </Dialog>
+                                                    <DropdownMenu>
+                                                        <DropdownMenuTrigger asChild>
+                                                            <Button variant="outline" size="sm">
+                                                                <MoreHorizontal className="w-4 h-4" />
+                                                            </Button>
+                                                        </DropdownMenuTrigger>
+                                                        <DropdownMenuContent>
+                                                            <DropdownMenuItem onClick={() => handleStatusChange(report, 'verified')}>
+                                                                <CheckCircle className="w-4 h-4 mr-2 text-green-500" />
+                                                                Approve & Verify
+                                                            </DropdownMenuItem>
+                                                            <DropdownMenuItem onClick={() => handleStatusChange(report, 'investigating')}>
+                                                                <Activity className="w-4 h-4 mr-2 text-blue-500" />
+                                                                Mark as Investigating
+                                                            </DropdownMenuItem>
+                                                            <DropdownMenuItem onClick={() => handleStatusChange(report, 'resolved')}>
+                                                                <Shield className="w-4 h-4 mr-2 text-gray-500" />
+                                                                Mark as Resolved
+                                                            </DropdownMenuItem>
+                                                            <DropdownMenuItem onClick={() => handleStatusChange(report, 'denied')}>
+                                                                <X className="w-4 h-4 mr-2 text-red-500" />
+                                                                Deny Report
+                                                            </DropdownMenuItem>
+                                                        </DropdownMenuContent>
+                                                    </DropdownMenu>
+                                                </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))
+                                )}
+                            </TableBody>
+                        </Table>
+                    </CardContent>
+                </Card>
+            </div>
+        </div>
+    );
+}

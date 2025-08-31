@@ -1,0 +1,189 @@
+import React, { useState, useEffect } from "react";
+import { User } from "@/entities/User";
+import { Report } from "@/entities/Report";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Trophy, Award, Shield, Crown, FileText, Check, Edit, Save } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
+import { AnimatePresence, motion } from "framer-motion";
+
+const badgeLevels = {
+    bronze: { icon: Award, color: "text-yellow-600", points: 0 },
+    silver: { icon: Award, color: "text-gray-400", points: 100 },
+    gold: { icon: Award, color: "text-amber-500", points: 500 },
+    platinum: { icon: Shield, color: "text-blue-500", points: 1000 },
+    guardian: { icon: Crown, color: "text-purple-600", points: 2500 }
+};
+
+export default function Profile() {
+    const [user, setUser] = useState(null);
+    const [userReports, setUserReports] = useState([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [isEditing, setIsEditing] = useState(false);
+    const [editedUser, setEditedUser] = useState(null);
+
+    useEffect(() => {
+        loadUserData();
+    }, []);
+
+    const loadUserData = async () => {
+        setIsLoading(true);
+        try {
+            const currentUser = await User.me();
+            setUser(currentUser);
+            setEditedUser(currentUser);
+            
+            const reports = await Report.filter({ created_by: currentUser.email }, "-created_date", 10);
+            setUserReports(reports);
+        } catch (error) {
+            console.error("Error loading user profile:", error);
+        }
+        setIsLoading(false);
+    };
+
+    const handleSave = async () => {
+        try {
+            await User.updateMyUserData({
+                full_name: editedUser.full_name,
+                location: editedUser.location,
+                phone: editedUser.phone
+            });
+            setUser(editedUser);
+            setIsEditing(false);
+        } catch (error) {
+            console.error("Error updating user data:", error);
+        }
+    };
+
+    if (isLoading) {
+        return <div className="p-8 text-center">Loading profile...</div>;
+    }
+
+    if (!user) {
+        return <div className="p-8 text-center">Please log in to view your profile.</div>;
+    }
+
+    const currentBadge = badgeLevels[user.badge_level || 'bronze'];
+    const nextBadgeKey = Object.keys(badgeLevels)[Object.keys(badgeLevels).indexOf(user.badge_level || 'bronze') + 1];
+    const nextBadge = nextBadgeKey ? badgeLevels[nextBadgeKey] : null;
+    const progress = nextBadge ? Math.round(((user.points || 0) / nextBadge.points) * 100) : 100;
+
+    return (
+        <div className="min-h-screen bg-gradient-to-br from-purple-50 via-indigo-50 to-blue-50 p-4 md:p-8">
+            <div className="max-w-4xl mx-auto space-y-8">
+                <Card className="shadow-2xl border-0 overflow-hidden">
+                    <CardHeader className="bg-gradient-to-r from-purple-600 to-indigo-600 p-8 text-white">
+                        <div className="flex flex-col md:flex-row items-center gap-6">
+                            <div className="w-24 h-24 bg-white/20 rounded-full flex items-center justify-center text-4xl font-bold">
+                                {user.full_name ? user.full_name[0] : 'U'}
+                            </div>
+                            <div className="flex-1 text-center md:text-left">
+                                <h1 className="text-3xl font-bold">{user.full_name}</h1>
+                                <p className="text-white/80">{user.email}</p>
+                            </div>
+                            <Button 
+                                variant="outline"
+                                className="bg-transparent text-white border-white/50 hover:bg-white/10"
+                                onClick={() => setIsEditing(!isEditing)}
+                            >
+                                {isEditing ? <Save className="w-4 h-4 mr-2" /> : <Edit className="w-4 h-4 mr-2" />}
+                                {isEditing ? 'Save Profile' : 'Edit Profile'}
+                            </Button>
+                        </div>
+                    </CardHeader>
+                    <AnimatePresence>
+                        {isEditing && (
+                            <motion.div
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                className="overflow-hidden"
+                            >
+                                <CardContent className="p-6 bg-gray-50 grid md:grid-cols-3 gap-4">
+                                    <div>
+                                        <Label>Full Name</Label>
+                                        <Input value={editedUser.full_name} onChange={e => setEditedUser({...editedUser, full_name: e.target.value})} />
+                                    </div>
+                                    <div>
+                                        <Label>Location / Community</Label>
+                                        <Input value={editedUser.location || ''} onChange={e => setEditedUser({...editedUser, location: e.target.value})} />
+                                    </div>
+                                    <div>
+                                        <Label>Phone Number</Label>
+                                        <Input value={editedUser.phone || ''} onChange={e => setEditedUser({...editedUser, phone: e.target.value})} />
+                                    </div>
+                                </CardContent>
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+                </Card>
+
+                <div className="grid md:grid-cols-3 gap-6">
+                    <Card className="shadow-lg border-0">
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2">
+                                <Trophy className="text-amber-500" />
+                                Your Rank
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="text-center">
+                            <p className="text-5xl font-bold text-purple-600">{user.points || 0}</p>
+                            <p className="text-gray-500">Conservation Points</p>
+                        </CardContent>
+                    </Card>
+                    <Card className="shadow-lg border-0">
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2">
+                                <FileText className="text-blue-500" />
+                                Contribution
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="text-center">
+                            <p className="text-5xl font-bold text-purple-600">{user.reports_submitted || 0}</p>
+                            <p className="text-gray-500">Reports Submitted</p>
+                        </CardContent>
+                    </Card>
+                    <Card className="shadow-lg border-0">
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2">
+                                <Check className="text-green-500" />
+                                Impact
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="text-center">
+                            <p className="text-5xl font-bold text-purple-600">{user.verified_reports || 0}</p>
+                            <p className="text-gray-500">Verified Reports</p>
+                        </CardContent>
+                    </Card>
+                </div>
+                
+                <Card className="shadow-lg border-0">
+                    <CardHeader>
+                        <CardTitle>Your Progress</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="flex justify-between items-center mb-2">
+                            <div className="flex items-center gap-2">
+                                <currentBadge.icon className={`w-6 h-6 ${currentBadge.color}`} />
+                                <span className="font-bold capitalize">{user.badge_level || 'bronze'}</span>
+                            </div>
+                            {nextBadge && (
+                                <div className="flex items-center gap-2">
+                                    <nextBadge.icon className={`w-6 h-6 ${nextBadge.color}`} />
+                                    <span className="font-bold capitalize">{nextBadgeKey}</span>
+                                </div>
+                            )}
+                        </div>
+                        <Progress value={progress} className="w-full" />
+                        <p className="text-sm text-gray-500 mt-2 text-center">
+                            {nextBadge ? `${nextBadge.points - (user.points || 0)} points to next level` : "You've reached the highest level!"}
+                        </p>
+                    </CardContent>
+                </Card>
+
+            </div>
+        </div>
+    );
+}

@@ -1,0 +1,234 @@
+import React, { useState, useEffect } from "react";
+import { User } from "@/entities/User";
+import { Report } from "@/entities/Report";
+import { SMSReport } from "@/entities/SMSReport";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { 
+    Camera, 
+    MapPin, 
+    Trophy, 
+    Shield, 
+    Activity,
+    MessageSquare,
+    Bell,
+    TreePine,
+    Users
+} from "lucide-react";
+import { motion } from "framer-motion";
+
+import SMSHandler from "../Components/SMSHandler.js";
+import NotificationSystem from "../components/NotificationSystem";
+
+export default function Dashboard() {
+    const [user, setUser] = useState(null);
+    const [stats, setStats] = useState({
+        totalReports: 0,
+        userReports: 0,
+        userPoints: 0,
+        pendingReports: 0,
+        smsReports: 0
+    });
+    const [recentReports, setRecentReports] = useState([]);
+    const [isLoading, setIsLoading] = useState(true);
+
+    useEffect(() => {
+        loadDashboardData();
+    }, []);
+
+    const loadDashboardData = async () => {
+        setIsLoading(true);
+        try {
+            const currentUser = await User.me();
+            setUser(currentUser);
+
+            const [allReports, userReports, smsReports] = await Promise.all([
+                Report.list("-created_date", 100),
+                Report.filter({ created_by: currentUser.email }, "-created_date", 5),
+                SMSReport.list("-created_date", 10)
+            ]);
+
+            setStats({
+                totalReports: allReports.length,
+                userReports: userReports.length,
+                userPoints: currentUser.points || 0,
+                pendingReports: allReports.filter(r => r.status === 'pending').length,
+                smsReports: smsReports.length
+            });
+
+            setRecentReports(allReports.slice(0, 5));
+        } catch (error) {
+            console.error("Error loading dashboard data:", error);
+        }
+        setIsLoading(false);
+    };
+
+    if (!user) {
+        return (
+            <div className="min-h-screen bg-gradient-to-br from-teal-50 to-blue-50 flex items-center justify-center p-4">
+                <Card className="w-full max-w-md text-center p-8">
+                    <TreePine className="w-16 h-16 text-teal-600 mx-auto mb-4" />
+                    <h2 className="text-2xl font-bold mb-4">Welcome to MangroveWatch</h2>
+                    <p className="text-gray-600 mb-6">Please log in to start protecting our mangrove forests</p>
+                    <Button onClick={() => User.login()} className="w-full">
+                        Login to Continue
+                    </Button>
+                </Card>
+            </div>
+        );
+    }
+
+    return (
+        <div className="min-h-screen bg-gradient-to-br from-teal-50 via-blue-50 to-emerald-50 p-4 md:p-8">
+            <NotificationSystem />
+            <div className="max-w-7xl mx-auto">
+                <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="mb-8"
+                >
+                    <h1 className="text-3xl md:text-4xl font-bold text-gray-900 mb-2">
+                        Welcome back, {user.full_name?.split(' ')[0]}! 🌊
+                    </h1>
+                    <p className="text-gray-600 text-lg">Ready to protect our mangrove forests?</p>
+                </motion.div>
+
+                {/* Quick Stats */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 mb-8">
+                    <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.1 }}>
+                        <Card className="text-center shadow-lg border-0 bg-gradient-to-br from-teal-500 to-teal-600 text-white">
+                            <CardContent className="p-4">
+                                <Trophy className="w-8 h-8 mx-auto mb-2" />
+                                <p className="text-2xl font-bold">{stats.userPoints}</p>
+                                <p className="text-sm opacity-90">Your Points</p>
+                            </CardContent>
+                        </Card>
+                    </motion.div>
+
+                    <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.2 }}>
+                        <Card className="text-center shadow-lg border-0 bg-gradient-to-br from-blue-500 to-blue-600 text-white">
+                            <CardContent className="p-4">
+                                <Camera className="w-8 h-8 mx-auto mb-2" />
+                                <p className="text-2xl font-bold">{stats.userReports}</p>
+                                <p className="text-sm opacity-90">Your Reports</p>
+                            </CardContent>
+                        </Card>
+                    </motion.div>
+
+                    <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.3 }}>
+                        <Card className="text-center shadow-lg border-0 bg-gradient-to-br from-emerald-500 to-emerald-600 text-white">
+                            <CardContent className="p-4">
+                                <Activity className="w-8 h-8 mx-auto mb-2" />
+                                <p className="text-2xl font-bold">{stats.totalReports}</p>
+                                <p className="text-sm opacity-90">Community Reports</p>
+                            </CardContent>
+                        </Card>
+                    </motion.div>
+
+                    <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.4 }}>
+                        <Card className="text-center shadow-lg border-0 bg-gradient-to-br from-purple-500 to-purple-600 text-white">
+                            <CardContent className="p-4">
+                                <MessageSquare className="w-8 h-8 mx-auto mb-2" />
+                                <p className="text-2xl font-bold">{stats.smsReports}</p>
+                                <p className="text-sm opacity-90">SMS Reports</p>
+                            </CardContent>
+                        </Card>
+                    </motion.div>
+                </div>
+
+                {/* Quick Actions */}
+                <Card className="shadow-2xl border-0 mb-8 overflow-hidden">
+                    <div className="h-2 bg-gradient-to-r from-teal-500 via-blue-500 to-emerald-500" />
+                    <CardHeader className="bg-white">
+                        <CardTitle className="flex items-center gap-2">
+                            <Shield className="w-5 h-5 text-teal-600" />
+                            Quick Actions
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-6">
+                        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <Link to={createPageUrl("ReportIncident")}>
+                                <Button className="w-full h-20 bg-gradient-to-r from-teal-600 to-teal-700 hover:from-teal-700 hover:to-teal-800 flex flex-col gap-2">
+                                    <Camera className="w-6 h-6" />
+                                    <span>Report Incident</span>
+                                </Button>
+                            </Link>
+                            <Link to={createPageUrl("MapView")}>
+                                <Button variant="outline" className="w-full h-20 flex flex-col gap-2 hover:bg-blue-50">
+                                    <MapPin className="w-6 h-6 text-blue-600" />
+                                    <span>View Map</span>
+                                </Button>
+                            </Link>
+                            <Link to={createPageUrl("Leaderboard")}>
+                                <Button variant="outline" className="w-full h-20 flex flex-col gap-2 hover:bg-amber-50">
+                                    <Trophy className="w-6 h-6 text-amber-600" />
+                                    <span>Leaderboard</span>
+                                </Button>
+                            </Link>
+                            <Link to={createPageUrl("Profile")}>
+                                <Button variant="outline" className="w-full h-20 flex flex-col gap-2 hover:bg-purple-50">
+                                    <Users className="w-6 h-6 text-purple-600" />
+                                    <span>My Profile</span>
+                                </Button>
+                            </Link>
+                        </div>
+                    </CardContent>
+                </Card>
+
+                {/* SMS Reporting */}
+                <div className="grid lg:grid-cols-2 gap-8">
+                    <SMSHandler />
+                    
+                    <Card className="shadow-lg">
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2">
+                                <Activity className="w-5 h-5 text-green-600" />
+                                Recent Community Activity
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="space-y-4">
+                                {recentReports.length === 0 ? (
+                                    <p className="text-gray-500 text-center py-8">No recent reports</p>
+                                ) : (
+                                    recentReports.map((report) => (
+                                        <div key={report.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
+                                            <div className="w-10 h-10 bg-gray-200 rounded-full flex items-center justify-center">
+                                                <span className="text-xs">
+                                                    {report.incident_type === 'illegal_cutting' ? '🪓' : 
+                                                     report.incident_type === 'waste_dumping' ? '🗑️' :
+                                                     report.incident_type === 'water_pollution' ? '🛢️' :
+                                                     report.incident_type === 'coastal_erosion' ? '🌊' :
+                                                     report.incident_type === 'illegal_construction' ? '🏗️' : '⚠️'}
+                                                </span>
+                                            </div>
+                                            <div className="flex-1">
+                                                <p className="font-medium text-sm">
+                                                    {report.incident_type.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                                                </p>
+                                                <p className="text-xs text-gray-500">
+                                                    {report.location_name || 'Location pending'}
+                                                </p>
+                                            </div>
+                                            <div className={`px-2 py-1 rounded-full text-xs ${
+                                                report.status === 'verified' ? 'bg-green-100 text-green-800' :
+                                                report.status === 'investigating' ? 'bg-blue-100 text-blue-800' :
+                                                report.status === 'resolved' ? 'bg-gray-100 text-gray-800' :
+                                                report.status === 'denied' ? 'bg-red-100 text-red-800' :
+                                                'bg-yellow-100 text-yellow-800'
+                                            }`}>
+                                                {report.status}
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </CardContent>
+                    </Card>
+                </div>
+            </div>
+        </div>
+    );
+}

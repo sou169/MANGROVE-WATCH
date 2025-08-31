@@ -1,0 +1,58 @@
+{
+  "name": "MangroveArea",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Name of the mangrove area"
+    },
+    "coordinates": {
+      "type": "array",
+      "description": "Array of lat/lng coordinates defining the area boundary",
+      "items": {
+        "type": "object",
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "center_lat": {
+      "type": "number",
+      "description": "Center latitude of the area"
+    },
+    "center_lng": {
+      "type": "number",
+      "description": "Center longitude of the area"
+    },
+    "radius_km": {
+      "type": "number",
+      "description": "Radius in kilometers for the protected area"
+    },
+    "description": {
+      "type": "string",
+      "description": "Description of the mangrove area"
+    },
+    "protection_level": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "default": "medium",
+      "description": "Level of protection required"
+    }
+  },
+  "required": [
+    "name",
+    "center_lat",
+    "center_lng",
+    "radius_km"
+  ]
+}

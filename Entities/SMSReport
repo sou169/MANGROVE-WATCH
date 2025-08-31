@@ -1,0 +1,65 @@
+{
+  "name": "SMSReport",
+  "type": "object",
+  "properties": {
+    "phone_number": {
+      "type": "string",
+      "description": "Phone number that sent the SMS"
+    },
+    "message_content": {
+      "type": "string",
+      "description": "Original SMS message content"
+    },
+    "parsed_incident_type": {
+      "type": "string",
+      "enum": [
+        "illegal_cutting",
+        "waste_dumping",
+        "water_pollution",
+        "coastal_erosion",
+        "illegal_construction",
+        "other"
+      ],
+      "description": "AI-parsed incident type from SMS"
+    },
+    "parsed_location": {
+      "type": "string",
+      "description": "AI-parsed location description"
+    },
+    "parsed_severity": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "default": "medium",
+      "description": "AI-parsed severity level"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "received",
+        "processing",
+        "converted",
+        "failed"
+      ],
+      "default": "received",
+      "description": "Processing status of SMS report"
+    },
+    "converted_report_id": {
+      "type": "string",
+      "description": "ID of the report created from this SMS"
+    },
+    "needs_followup": {
+      "type": "boolean",
+      "default": true,
+      "description": "Whether this SMS needs photo follow-up"
+    }
+  },
+  "required": [
+    "phone_number",
+    "message_content"
+  ]
+}
